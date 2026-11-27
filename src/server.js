@@ -116,8 +116,19 @@ app.use(errorHandler);
 
 if (process.env.NODE_ENV !== 'test') {
   const { pool } = require('./config/db');
-  // Ensure customers.mobile_number allows NULL for flexible calculator quotes
+  // Ensure customers.mobile_number allows NULL and quotations has GST columns
   pool.query('ALTER TABLE customers ALTER COLUMN mobile_number DROP NOT NULL').catch(() => {});
+  pool.query("UPDATE company_settings SET company_name = 'JEN TECH' WHERE company_name ILIKE '%Glazing Systems%'").catch(() => {});
+  pool.query(`
+    ALTER TABLE quotations
+      ADD COLUMN IF NOT EXISTS is_gst_applied BOOLEAN DEFAULT FALSE,
+      ADD COLUMN IF NOT EXISTS gst_rate NUMERIC(5, 2) DEFAULT 0.00,
+      ADD COLUMN IF NOT EXISTS taxable_amount NUMERIC(14, 2) DEFAULT 0.00,
+      ADD COLUMN IF NOT EXISTS tax_amount NUMERIC(14, 2) DEFAULT 0.00,
+      ADD COLUMN IF NOT EXISTS cgst_amount NUMERIC(14, 2) DEFAULT 0.00,
+      ADD COLUMN IF NOT EXISTS sgst_amount NUMERIC(14, 2) DEFAULT 0.00,
+      ADD COLUMN IF NOT EXISTS igst_amount NUMERIC(14, 2) DEFAULT 0.00
+  `).catch(() => {});
 
   app.listen(PORT, () => {
     console.log(`=======================================================`);

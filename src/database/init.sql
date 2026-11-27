@@ -20,7 +20,7 @@ DROP TABLE IF EXISTS company_settings CASCADE;
 -- 1. Company Settings (Single row active configuration)
 CREATE TABLE company_settings (
     id SERIAL PRIMARY KEY,
-    company_name VARCHAR(255) NOT NULL DEFAULT 'JEN TECH UPVC & Glazing Systems',
+    company_name VARCHAR(255) NOT NULL DEFAULT 'JEN TECH',
     tagline VARCHAR(255) DEFAULT 'Premium Architectural UPVC Doors, Windows & Facade Solutions',
     logo_url TEXT,
     address_line1 VARCHAR(255) DEFAULT 'Plot No. 42, Sidco Industrial Estate Phase-II',
@@ -114,6 +114,8 @@ CREATE TABLE profiles (
     window_type_id INT NOT NULL REFERENCES window_types(id) ON DELETE CASCADE,
     name VARCHAR(100) NOT NULL,
     weight_kg NUMERIC(10, 4) NOT NULL,
+    weight_kg_m NUMERIC(10, 4),
+    factor_kg_f NUMERIC(10, 4),
     description VARCHAR(255),
     default_formula_type VARCHAR(50) DEFAULT 'manual', -- 'perimeter_frame', 'manual', 'custom'
     is_active BOOLEAN DEFAULT TRUE,
@@ -158,6 +160,13 @@ CREATE TABLE quotations (
     is_override_applied BOOLEAN DEFAULT FALSE,
     override_reason TEXT,
     final_amount NUMERIC(14, 2) NOT NULL DEFAULT 0.00,
+    is_gst_applied BOOLEAN DEFAULT FALSE,
+    gst_rate NUMERIC(5, 2) DEFAULT 0.00,
+    taxable_amount NUMERIC(14, 2) DEFAULT 0.00,
+    tax_amount NUMERIC(14, 2) DEFAULT 0.00,
+    cgst_amount NUMERIC(14, 2) DEFAULT 0.00,
+    sgst_amount NUMERIC(14, 2) DEFAULT 0.00,
+    igst_amount NUMERIC(14, 2) DEFAULT 0.00,
     notes TEXT,
     created_by INT REFERENCES users(id) ON DELETE SET NULL,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,

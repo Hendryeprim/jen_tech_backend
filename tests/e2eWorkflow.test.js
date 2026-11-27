@@ -8,8 +8,8 @@ test('JEN TECH End-To-End System & Calculation Integrity Tests', async (t) => {
     const res = await query('SELECT * FROM company_settings LIMIT 1');
     assert.equal(res.rows.length, 1);
     const s = res.rows[0];
-    assert.equal(parseFloat(s.profile_divisor), 19);
-    assert.equal(parseFloat(s.profile_rate), 175);
+    assert.equal(parseFloat(s.fixed_divisor || s.profile_divisor), 19);
+    assert.equal(parseFloat(s.multiplication_rate || s.profile_rate), 175);
     assert.ok(s.company_name.startsWith('JEN TECH'));
   });
 
