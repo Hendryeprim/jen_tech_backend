@@ -4,15 +4,19 @@ const { query } = require('../config/db');
 async function getCustomerReports(req, res, next) {
   try {
     const { search, limit = 100, offset = 0 } = req.query;
-    let sql = `SELECT * FROM customer_reports`;
+    let sql = `
+      SELECT cr.*, COALESCE(NULLIF(cr.phone_number, ''), c.mobile_number) AS phone_number
+      FROM customer_reports cr
+      LEFT JOIN customers c ON cr.customer_id = c.id
+    `;
     const params = [];
 
     if (search && search.trim()) {
       params.push(`%${search.trim()}%`);
-      sql += ` WHERE (customer_name ILIKE $1 OR notes ILIKE $1)`;
+      sql += ` WHERE (cr.customer_name ILIKE $1 OR cr.notes ILIKE $1 OR cr.phone_number ILIKE $1 OR c.mobile_number ILIKE $1)`;
     }
 
-    sql += ` ORDER BY id ASC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`;
+    sql += ` ORDER BY cr.id ASC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`;
     params.push(parseInt(limit, 10), parseInt(offset, 10));
 
     const result = await query(sql, params);
@@ -21,17 +25,18 @@ async function getCustomerReports(req, res, next) {
     let aggSql = `
       SELECT 
         COUNT(*) AS total_count,
-        COALESCE(SUM(sqf), 0) AS total_sqf,
-        COALESCE(SUM(total_amount), 0) AS grand_total_amount,
-        COALESCE(SUM(advance_amount), 0) AS grand_advance_amount,
-        COALESCE(SUM(paid_amount), 0) AS grand_paid_amount,
-        COALESCE(SUM(balance_amount), 0) AS grand_balance_amount
-      FROM customer_reports
+        COALESCE(SUM(cr.sqf), 0) AS total_sqf,
+        COALESCE(SUM(cr.total_amount), 0) AS grand_total_amount,
+        COALESCE(SUM(cr.advance_amount), 0) AS grand_advance_amount,
+        COALESCE(SUM(cr.paid_amount), 0) AS grand_paid_amount,
+        COALESCE(SUM(cr.balance_amount), 0) AS grand_balance_amount
+      FROM customer_reports cr
+      LEFT JOIN customers c ON cr.customer_id = c.id
     `;
     const aggParams = [];
     if (search && search.trim()) {
       aggParams.push(`%${search.trim()}%`);
-      aggSql += ` WHERE (customer_name ILIKE $1 OR notes ILIKE $1)`;
+      aggSql += ` WHERE (cr.customer_name ILIKE $1 OR cr.notes ILIKE $1 OR cr.phone_number ILIKE $1 OR c.mobile_number ILIKE $1)`;
     }
     const aggResult = await query(aggSql, aggParams);
 
@@ -65,6 +70,7 @@ async function createCustomerReport(req, res, next) {
   try {
     const {
       customer_name,
+      phone_number,
       sqf = 0,
       total_amount = 0,
       advance_amount = 0,
@@ -107,14 +113,15 @@ async function createCustomerReport(req, res, next) {
 
     const insertSql = `
       INSERT INTO customer_reports (
-        customer_name, sqf, total_amount, advance_amount, paid_amount, balance_amount,
+        customer_name, phone_number, sqf, total_amount, advance_amount, paid_amount, balance_amount,
         entry_date, payment_status, notes, quotation_id, invoice_id, customer_id
-      ) VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7::date, CURRENT_DATE), $8, $9, $10, $11, $12)
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE($8::date, CURRENT_DATE), $9, $10, $11, $12, $13)
       RETURNING *
     `;
 
     const result = await query(insertSql, [
       customer_name.trim(),
+      phone_number ? String(phone_number).trim() : null,
       parsedSqf,
       parsedTotal,
       parsedAdvance,
@@ -144,6 +151,7 @@ async function updateCustomerReport(req, res, next) {
     const { id } = req.params;
     const {
       customer_name,
+      phone_number,
       sqf,
       total_amount,
       advance_amount,
@@ -187,21 +195,23 @@ async function updateCustomerReport(req, res, next) {
     const updateSql = `
       UPDATE customer_reports SET
         customer_name = $1,
-        sqf = $2,
-        total_amount = $3,
-        advance_amount = $4,
-        paid_amount = $5,
-        balance_amount = $6,
-        entry_date = COALESCE($7::date, entry_date),
-        payment_status = $8,
-        notes = $9,
+        phone_number = $2,
+        sqf = $3,
+        total_amount = $4,
+        advance_amount = $5,
+        paid_amount = $6,
+        balance_amount = $7,
+        entry_date = COALESCE($8::date, entry_date),
+        payment_status = $9,
+        notes = $10,
         updated_at = CURRENT_TIMESTAMP
-      WHERE id = $10
+      WHERE id = $11
       RETURNING *
     `;
 
     const result = await query(updateSql, [
       newName,
+      phone_number !== undefined ? (phone_number ? String(phone_number).trim() : null) : row.phone_number,
       newSqf,
       newTotal,
       newAdvance,
@@ -246,13 +256,14 @@ async function syncFromQuotations(req, res, next) {
         q.id AS quotation_id,
         q.customer_id,
         c.customer_name,
+        c.mobile_number,
         q.quotation_number,
         q.final_amount,
         COALESCE(SUM(qi.width_feet * qi.height_feet * qi.quantity), 0) AS total_sqft
       FROM quotations q
       LEFT JOIN customers c ON q.customer_id = c.id
       LEFT JOIN quotation_items qi ON qi.quotation_id = q.id
-      GROUP BY q.id, c.customer_name
+      GROUP BY q.id, c.customer_name, c.mobile_number
       ORDER BY q.id ASC
     `);
 
@@ -263,11 +274,12 @@ async function syncFromQuotations(req, res, next) {
       if (check.rows.length === 0 && q.customer_name) {
         await query(`
           INSERT INTO customer_reports (
-            customer_name, sqf, total_amount, advance_amount, paid_amount, balance_amount,
+            customer_name, phone_number, sqf, total_amount, advance_amount, paid_amount, balance_amount,
             notes, quotation_id, customer_id
-          ) VALUES ($1, $2, $3, 0, 0, $3, $4, $5, $6)
+          ) VALUES ($1, $2, $3, $4, 0, 0, $4, $5, $6, $7)
         `, [
           q.customer_name,
+          q.mobile_number || null,
           parseFloat(q.total_sqft).toFixed(2),
           q.final_amount,
           `Imported from Quotation #${q.quotation_number}`,

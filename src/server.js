@@ -120,6 +120,7 @@ if (process.env.NODE_ENV !== 'test') {
   pool.query('ALTER TABLE customers ALTER COLUMN mobile_number DROP NOT NULL').catch(() => {});
   pool.query("UPDATE company_settings SET company_name = 'JEN TECH' WHERE company_name ILIKE '%Glazing Systems%'").catch(() => {});
   pool.query("UPDATE window_types SET default_panels = REPLACE(default_panels, 'Panel', 'Shutter'), panel_options = REPLACE(panel_options::text, 'Panel', 'Shutter')::jsonb WHERE default_panels ILIKE '%Panel%' OR panel_options::text ILIKE '%Panel%'").catch(() => {});
+  pool.query('ALTER TABLE customer_reports ADD COLUMN IF NOT EXISTS phone_number VARCHAR(30)').catch(() => {});
   pool.query(`
     ALTER TABLE quotations
       ADD COLUMN IF NOT EXISTS is_gst_applied BOOLEAN DEFAULT FALSE,
