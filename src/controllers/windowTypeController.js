@@ -37,7 +37,7 @@ async function createWindowType(req, res, next) {
       return res.status(400).json({ success: false, message: 'Name and Code are required' });
     }
 
-    const panelOptionsJson = panel_options ? JSON.stringify(panel_options) : JSON.stringify(["2-Panel", "3-Panel", "4-Panel"]);
+    const panelOptionsJson = panel_options ? JSON.stringify(panel_options) : JSON.stringify(["2-Shutter", "3-Shutter", "4-Shutter"]);
 
     const result = await query(
       `INSERT INTO window_types (name, code, category, panel_options, default_panels, illustration_type, description, sort_order)

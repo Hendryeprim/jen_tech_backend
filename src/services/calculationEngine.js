@@ -107,13 +107,13 @@ function calculateAutoRunningFeet(compName, panelConfig, widthFeet, heightFeet, 
 
   const isOpenable = code.includes('OPEN') || category.includes('open') || config.includes('open') || config.includes('hung') || config.includes('casement');
 
-  // Determine panel count accurately
+  // Determine shutter count accurately
   let panelCount = 2;
-  if (config.includes('4-panel') || config.includes('4 panel') || config.includes('4-track') || config.includes('4')) {
+  if (config.includes('4-shutter') || config.includes('4 shutter') || config.includes('4-panel') || config.includes('4 panel') || config.includes('4-track') || config.includes('4')) {
     panelCount = 4;
-  } else if (config.includes('3-panel') || config.includes('3 panel') || config.includes('3-track') || config.includes('3') || code.includes('TRACK_3') || name.includes('3-track')) {
+  } else if (config.includes('3-shutter') || config.includes('3 shutter') || config.includes('3-panel') || config.includes('3 panel') || config.includes('3-track') || config.includes('3') || code.includes('TRACK_3') || name.includes('3-track')) {
     panelCount = 3;
-  } else if (config.includes('single') || config.includes('1-panel') || config.includes('top hung') || config.includes('fanlight')) {
+  } else if (config.includes('single') || config.includes('1-shutter') || config.includes('1-panel') || config.includes('top hung') || config.includes('fanlight')) {
     panelCount = 1;
   } else if (config.includes('double')) {
     panelCount = 2;
@@ -167,14 +167,14 @@ function calculateAutoRunningFeet(compName, panelConfig, widthFeet, heightFeet, 
     } else {
       if (panelCount === 4) {
         const feet = Number((8 * h + 2 * w).toFixed(4));
-        return { running_feet: feet, formula_note: `4-Panel Sash: 8H + 2W = 8(${h}) + 2(${w}) = ${feet} ft` };
+        return { running_feet: feet, formula_note: `4-Shutter Sash: 8H + 2W = 8(${h}) + 2(${w}) = ${feet} ft` };
       } else if (panelCount === 3) {
         const feet = Number((6 * h + 2 * w).toFixed(4));
-        return { running_feet: feet, formula_note: `3-Panel Sash: 6H + 2W = 6(${h}) + 2(${w}) = ${feet} ft` };
+        return { running_feet: feet, formula_note: `3-Shutter Sash: 6H + 2W = 6(${h}) + 2(${w}) = ${feet} ft` };
       } else {
-        // Standard 2-Panel sliding (Notebook formula: 4H + 2W)
+        // Standard 2-Shutter sliding (Notebook formula: 4H + 2W)
         const feet = Number((4 * h + 2 * w).toFixed(4));
-        return { running_feet: feet, formula_note: `2-Panel Sash: 4H + 2W = 4(${h}) + 2(${w}) = ${feet} ft` };
+        return { running_feet: feet, formula_note: `2-Shutter Sash: 4H + 2W = 4(${h}) + 2(${w}) = ${feet} ft` };
       }
     }
   }
@@ -192,13 +192,13 @@ function calculateAutoRunningFeet(compName, panelConfig, widthFeet, heightFeet, 
     } else {
       if (panelCount === 4) {
         const feet = Number((8 * h + 2 * w).toFixed(4));
-        return { running_feet: feet, formula_note: `4-Panel Bead: 8H + 2W = 8(${h}) + 2(${w}) = ${feet} ft` };
+        return { running_feet: feet, formula_note: `4-Shutter Bead: 8H + 2W = 8(${h}) + 2(${w}) = ${feet} ft` };
       } else if (panelCount === 3) {
         const feet = Number((6 * h + 2 * w).toFixed(4));
-        return { running_feet: feet, formula_note: `3-Panel Bead: 6H + 2W = 6(${h}) + 2(${w}) = ${feet} ft` };
+        return { running_feet: feet, formula_note: `3-Shutter Bead: 6H + 2W = 6(${h}) + 2(${w}) = ${feet} ft` };
       } else {
         const feet = Number((4 * h + 2 * w).toFixed(4));
-        return { running_feet: feet, formula_note: `2-Panel Bead: 4H + 2W = 4(${h}) + 2(${w}) = ${feet} ft` };
+        return { running_feet: feet, formula_note: `2-Shutter Bead: 4H + 2W = 4(${h}) + 2(${w}) = ${feet} ft` };
       }
     }
   }

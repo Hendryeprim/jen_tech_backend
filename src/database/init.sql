@@ -99,7 +99,7 @@ CREATE TABLE window_types (
     name VARCHAR(150) UNIQUE NOT NULL,
     code VARCHAR(50) UNIQUE NOT NULL,
     category VARCHAR(100) NOT NULL DEFAULT 'Window',
-    panel_options JSONB DEFAULT '["2-Panel", "3-Panel", "4-Panel"]'::jsonb,
+    panel_options JSONB DEFAULT '["2-Shutter", "3-Shutter", "4-Shutter"]'::jsonb,
     default_panels VARCHAR(50) DEFAULT '2-Panel',
     illustration_type VARCHAR(50) DEFAULT 'sliding_window_2',
     description TEXT,
