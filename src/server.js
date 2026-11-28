@@ -122,6 +122,18 @@ if (process.env.NODE_ENV !== 'test') {
   pool.query("UPDATE window_types SET default_panels = REPLACE(default_panels, 'Panel', 'Shutter'), panel_options = REPLACE(panel_options::text, 'Panel', 'Shutter')::jsonb WHERE default_panels ILIKE '%Panel%' OR panel_options::text ILIKE '%Panel%'").catch(() => {});
   pool.query('ALTER TABLE customer_reports ADD COLUMN IF NOT EXISTS phone_number VARCHAR(30)').catch(() => {});
   pool.query(`
+    CREATE TABLE IF NOT EXISTS customer_report_installments (
+      id SERIAL PRIMARY KEY,
+      customer_report_id INT NOT NULL REFERENCES customer_reports(id) ON DELETE CASCADE,
+      installment_number INT NOT NULL DEFAULT 1,
+      amount NUMERIC(14, 2) NOT NULL DEFAULT 0.00,
+      payment_date DATE NOT NULL DEFAULT CURRENT_DATE,
+      payment_mode VARCHAR(50) DEFAULT 'Cash / UPI',
+      notes TEXT,
+      created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    )
+  `).catch(() => {});
+  pool.query(`
     ALTER TABLE quotations
       ADD COLUMN IF NOT EXISTS is_gst_applied BOOLEAN DEFAULT FALSE,
       ADD COLUMN IF NOT EXISTS gst_rate NUMERIC(5, 2) DEFAULT 0.00,

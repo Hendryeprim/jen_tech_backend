@@ -11,5 +11,7 @@ router.post('/sync-quotations', customerReportController.syncFromQuotations);
 router.get('/:id', customerReportController.getCustomerReportById);
 router.put('/:id', customerReportController.updateCustomerReport);
 router.delete('/:id', customerReportController.deleteCustomerReport);
+router.post('/:id/installments', customerReportController.addInstallment);
+router.delete('/:id/installments/:installmentId', customerReportController.deleteInstallment);
 
 module.exports = router;

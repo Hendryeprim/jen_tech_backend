@@ -1,8 +1,58 @@
 const { query } = require('../config/db');
 
+let installmentsTableReady = false;
+async function ensureInstallmentsTable() {
+  if (installmentsTableReady) return;
+  await query(`
+    CREATE TABLE IF NOT EXISTS customer_report_installments (
+      id SERIAL PRIMARY KEY,
+      customer_report_id INT NOT NULL REFERENCES customer_reports(id) ON DELETE CASCADE,
+      installment_number INT NOT NULL DEFAULT 1,
+      amount NUMERIC(14, 2) NOT NULL DEFAULT 0.00,
+      payment_date DATE NOT NULL DEFAULT CURRENT_DATE,
+      payment_mode VARCHAR(50) DEFAULT 'Cash / UPI',
+      notes TEXT,
+      created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+  installmentsTableReady = true;
+}
+
+async function recalculateReportFromInstallments(reportId) {
+  const repRes = await query('SELECT * FROM customer_reports WHERE id = $1', [reportId]);
+  if (repRes.rows.length === 0) return null;
+  const rep = repRes.rows[0];
+
+  const sumRes = await query(
+    'SELECT COALESCE(SUM(amount), 0) AS total_paid FROM customer_report_installments WHERE customer_report_id = $1',
+    [reportId]
+  );
+  const totalPaid = parseFloat(sumRes.rows[0].total_paid) || 0;
+  const totalAmt = parseFloat(rep.total_amount) || 0;
+  const advAmt = parseFloat(rep.advance_amount) || 0;
+  const newBalance = Math.max(0, totalAmt - advAmt - totalPaid);
+
+  let newStatus = 'Pending';
+  if (newBalance <= 0 && totalAmt > 0) {
+    newStatus = 'Paid';
+  } else if (advAmt > 0 || totalPaid > 0) {
+    newStatus = 'Partially Paid';
+  }
+
+  const updated = await query(
+    `UPDATE customer_reports
+     SET paid_amount = $1, balance_amount = $2, payment_status = $3, updated_at = CURRENT_TIMESTAMP
+     WHERE id = $4
+     RETURNING *`,
+    [totalPaid, newBalance, newStatus, reportId]
+  );
+  return updated.rows[0];
+}
+
 // List all customer report entries with search, sorting, and aggregate summary
 async function getCustomerReports(req, res, next) {
   try {
+    await ensureInstallmentsTable();
     const { search, limit = 100, offset = 0 } = req.query;
     let sql = `
       SELECT cr.*, COALESCE(NULLIF(cr.phone_number, ''), c.mobile_number) AS phone_number
@@ -20,6 +70,28 @@ async function getCustomerReports(req, res, next) {
     params.push(parseInt(limit, 10), parseInt(offset, 10));
 
     const result = await query(sql, params);
+
+    const reportIds = result.rows.map((r) => r.id);
+    const installmentsByReport = {};
+    if (reportIds.length > 0) {
+      const instRes = await query(
+        `SELECT * FROM customer_report_installments
+         WHERE customer_report_id = ANY($1::int[])
+         ORDER BY installment_number ASC, id ASC`,
+        [reportIds]
+      );
+      for (const inst of instRes.rows) {
+        if (!installmentsByReport[inst.customer_report_id]) {
+          installmentsByReport[inst.customer_report_id] = [];
+        }
+        installmentsByReport[inst.customer_report_id].push(inst);
+      }
+    }
+
+    const rowsWithInstallments = result.rows.map((r) => ({
+      ...r,
+      installments: installmentsByReport[r.id] || [],
+    }));
 
     // Get overall KPI aggregates
     let aggSql = `
@@ -42,7 +114,7 @@ async function getCustomerReports(req, res, next) {
 
     res.json({
       success: true,
-      data: result.rows,
+      data: rowsWithInstallments,
       summary: aggResult.rows[0],
       total: parseInt(aggResult.rows[0].total_count, 10),
     });
@@ -300,6 +372,75 @@ async function syncFromQuotations(req, res, next) {
   }
 }
 
+// Add an installment payment to a customer report entry
+async function addInstallment(req, res, next) {
+  try {
+    await ensureInstallmentsTable();
+    const { id } = req.params;
+    const { amount, payment_date, payment_mode = 'Cash / UPI', notes } = req.body;
+
+    const parsedAmt = parseFloat(amount);
+    if (!(parsedAmt > 0)) {
+      return res.status(400).json({ success: false, message: 'Valid installment amount (> 0) is required.' });
+    }
+
+    const repCheck = await query('SELECT id FROM customer_reports WHERE id = $1', [id]);
+    if (repCheck.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Report entry not found.' });
+    }
+
+    const countRes = await query(
+      'SELECT COALESCE(MAX(installment_number), 0) AS max_num FROM customer_report_installments WHERE customer_report_id = $1',
+      [id]
+    );
+    const nextNum = (parseInt(countRes.rows[0].max_num, 10) || 0) + 1;
+
+    const instRes = await query(
+      `INSERT INTO customer_report_installments (customer_report_id, installment_number, amount, payment_date, payment_mode, notes)
+       VALUES ($1, $2, $3, COALESCE($4::date, CURRENT_DATE), $5, $6)
+       RETURNING *`,
+      [id, nextNum, parsedAmt, payment_date || null, payment_mode || 'Cash / UPI', notes || null]
+    );
+
+    const updatedReport = await recalculateReportFromInstallments(id);
+
+    res.status(201).json({
+      success: true,
+      message: `Installment #${nextNum} saved successfully.`,
+      installment: instRes.rows[0],
+      data: updatedReport,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+// Delete an installment payment
+async function deleteInstallment(req, res, next) {
+  try {
+    await ensureInstallmentsTable();
+    const { id, installmentId } = req.params;
+
+    const delRes = await query(
+      'DELETE FROM customer_report_installments WHERE id = $1 AND customer_report_id = $2 RETURNING id',
+      [installmentId, id]
+    );
+    if (delRes.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Installment not found.' });
+    }
+
+    const updatedReport = await recalculateReportFromInstallments(id);
+
+    res.json({
+      success: true,
+      message: 'Installment deleted and balance recalculated.',
+      data: updatedReport,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   getCustomerReports,
   getCustomerReportById,
@@ -307,5 +448,7 @@ module.exports = {
   updateCustomerReport,
   deleteCustomerReport,
   syncFromQuotations,
+  addInstallment,
+  deleteInstallment,
 };
 
