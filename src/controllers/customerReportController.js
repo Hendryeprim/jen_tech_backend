@@ -140,6 +140,7 @@ async function getCustomerReportById(req, res, next) {
 // Create new customer report entry
 async function createCustomerReport(req, res, next) {
   try {
+    await ensureInstallmentsTable();
     const {
       customer_name,
       phone_number,
@@ -207,10 +208,21 @@ async function createCustomerReport(req, res, next) {
       customer_id || null,
     ]);
 
+    const createdRow = result.rows[0];
+
+    // If an initial paid amount was entered, record it as Installment #1 so future installments add onto it
+    if (parsedPaid > 0) {
+      await query(
+        `INSERT INTO customer_report_installments (customer_report_id, installment_number, amount, payment_date, payment_mode, notes)
+         VALUES ($1, 1, $2, COALESCE($3::date, CURRENT_DATE), 'Cash / UPI', '1st Installment')`,
+        [createdRow.id, parsedPaid, entry_date || null]
+      );
+    }
+
     res.status(201).json({
       success: true,
       message: 'Customer report entry created successfully.',
-      data: result.rows[0],
+      data: createdRow,
     });
   } catch (err) {
     next(err);
@@ -384,16 +396,29 @@ async function addInstallment(req, res, next) {
       return res.status(400).json({ success: false, message: 'Valid installment amount (> 0) is required.' });
     }
 
-    const repCheck = await query('SELECT id FROM customer_reports WHERE id = $1', [id]);
+    const repCheck = await query('SELECT * FROM customer_reports WHERE id = $1', [id]);
     if (repCheck.rows.length === 0) {
       return res.status(404).json({ success: false, message: 'Report entry not found.' });
     }
+    const existingRep = repCheck.rows[0];
 
     const countRes = await query(
-      'SELECT COALESCE(MAX(installment_number), 0) AS max_num FROM customer_report_installments WHERE customer_report_id = $1',
+      'SELECT COUNT(*) AS cnt, COALESCE(MAX(installment_number), 0) AS max_num FROM customer_report_installments WHERE customer_report_id = $1',
       [id]
     );
-    const nextNum = (parseInt(countRes.rows[0].max_num, 10) || 0) + 1;
+    const existingCount = parseInt(countRes.rows[0].cnt, 10) || 0;
+    let nextNum = (parseInt(countRes.rows[0].max_num, 10) || 0) + 1;
+
+    // Preserve any prior paid_amount as Installment #1 before adding the new installment
+    const priorPaid = parseFloat(existingRep.paid_amount) || 0;
+    if (existingCount === 0 && priorPaid > 0) {
+      await query(
+        `INSERT INTO customer_report_installments (customer_report_id, installment_number, amount, payment_date, payment_mode, notes)
+         VALUES ($1, 1, $2, COALESCE($3::date, CURRENT_DATE), 'Cash / UPI', '1st Installment')`,
+        [id, priorPaid, existingRep.entry_date || null]
+      );
+      nextNum = 2;
+    }
 
     const instRes = await query(
       `INSERT INTO customer_report_installments (customer_report_id, installment_number, amount, payment_date, payment_mode, notes)

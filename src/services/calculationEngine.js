@@ -316,14 +316,30 @@ function calculateWindowItem(itemData, divisor = 19.0, rate = 175.0) {
     });
   }
 
-  // Unit Cost = Profile Cost + Additional Charges (per window)
-  const unitCost = Number((windowProfileCost + windowChargesTotal).toFixed(2));
-  // Item Subtotal = Unit Cost * Quantity
-  const itemSubtotal = Number((unitCost * quantity).toFixed(2));
+  // Unit Cost & Item Subtotal: support direct Sft * Price/Sft entry when no profile components are used
+  const hasDirectAmount =
+    components.length === 0 &&
+    itemData.manual_amount !== undefined &&
+    itemData.manual_amount !== null &&
+    itemData.manual_amount !== '';
 
-  // Client Area and Square Feet Rate
   const areaSqFt = Number((widthFeet * heightFeet).toFixed(2));
-  const costPerSqFt = areaSqFt > 0 ? Number((unitCost / areaSqFt).toFixed(2)) : 0;
+  let unitCost;
+  let itemSubtotal;
+  let costPerSqFt;
+
+  if (hasDirectAmount) {
+    itemSubtotal = Number((parseFloat(itemData.manual_amount) || 0).toFixed(2));
+    unitCost = Number((itemSubtotal / quantity).toFixed(2));
+    const totalArea = areaSqFt * quantity;
+    costPerSqFt = totalArea > 0 ? Number((itemSubtotal / totalArea).toFixed(2)) : 0;
+  } else {
+    // Unit Cost = Profile Cost + Additional Charges (per window)
+    unitCost = Number((windowProfileCost + windowChargesTotal).toFixed(2));
+    // Item Subtotal = Unit Cost * Quantity
+    itemSubtotal = Number((unitCost * quantity).toFixed(2));
+    costPerSqFt = areaSqFt > 0 ? Number((unitCost / areaSqFt).toFixed(2)) : 0;
+  }
 
   return {
     item_index: itemData.item_index || 1,
